@@ -1044,6 +1044,12 @@ main {
   overflow-wrap: break-word;
 }
 
+.result-description {
+  white-space: pre-line;
+  text-align: left;
+  line-height: 1.65;
+}
+
 .result-mascot {
   width: 110px;
   height: 110px;
