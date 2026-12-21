@@ -1,9 +1,10 @@
 // Сэтгэлийн Одод — демо тест оруулах seed скрипт.
 // Хэрэглээ: npm run db:seed  (DATABASE_URL орчноос уншина; .env-ийг shell-ээр ачаална уу)
 // tests хүснэгт хоосон үед л нэг DEMO тест оруулна.
-import { count } from 'drizzle-orm';
+// ADMIN_USERNAME тохируулагдсан бол тэр нэвтрэх нэртэй бүртгэлд админ эрх олгоно.
+import { count, eq } from 'drizzle-orm';
 import { db, pool } from './db';
-import { tests } from './schema';
+import { tests, users } from './schema';
 import type { TestQuestion, TestScoring } from '../../shared/src/types';
 
 const DEMO_QUESTIONS: TestQuestion[] = [
@@ -63,7 +64,26 @@ const DEMO_SCORING: TestScoring = {
   ],
 };
 
+async function ensureAdminFromEnv(): Promise<void> {
+  const adminUsername = process.env.ADMIN_USERNAME?.trim();
+  if (!adminUsername) return;
+
+  const updated = await db
+    .update(users)
+    .set({ role: 'admin' })
+    .where(eq(users.username, adminUsername))
+    .returning({ username: users.username, role: users.role });
+
+  if (updated.length > 0) {
+    console.log(`Админ эрх олголоо: ${updated[0].username}`);
+  } else {
+    console.log(`ADMIN_USERNAME бүртгэл олдсонгүй: ${adminUsername}`);
+  }
+}
+
 async function main(): Promise<void> {
+  await ensureAdminFromEnv();
+
   const rows = await db.select({ n: count() }).from(tests);
   const existing = Number(rows[0]?.n ?? 0);
   if (existing > 0) {
