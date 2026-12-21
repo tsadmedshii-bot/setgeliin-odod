@@ -313,7 +313,7 @@ export default function TestFlow({ testId, onDone, onBack }: TestFlowProps) {
           <p className="score">
             Оноо: {result.score} / {result.maxScore}
           </p>
-          <p>{result.resultDescription}</p>
+          <p className="result-description">{result.resultDescription}</p>
           <button type="button" className="btn btn-primary" onClick={onDone}>
             Миний үр дүн рүү
           </button>
