@@ -32,10 +32,18 @@ export interface TestQuestion {
  * scaleScore = coefficient * (тоологдсон yesItems + тоологдсон noItems).
  */
 export interface TestScale {
+  /** Машин унших таних тэмдэг (жишээ нь validity, extraversion). */
+  id?: string;
   name: string;
   yesItems: number[];
   noItems: number[];
   coefficient: number;
+  /** Likert томъёонд хэрэглэнэ: base + plusItems-ийн утга - minusItems-ийн утга. */
+  base?: number;
+  plusItems?: number[];
+  minusItems?: number[];
+  maxScore?: number;
+  description?: string;
 }
 
 export interface ResultBand {
@@ -51,6 +59,16 @@ export interface TestScoring {
   /** mode === 'scales' үед заавал байна. */
   scales?: TestScale[];
   bands: ResultBand[];
+  /**
+   * Үр дүнг хэрхэн тайлбарлах:
+   * bands — нийт онооны муж (анхдагч);
+   * dominant_percent — хэмжүүр бүрийн эзлэх хувь, давамгайлсан шинж;
+   * profile — Likert томъёот хэмжүүрүүдийн профиль;
+   * eysenck — экстраверт/тэнцвэргүй хоёр тэнхлэгээр темперамент.
+   */
+  resultKind?: 'bands' | 'dominant_percent' | 'profile' | 'eysenck';
+  /** Түлхүүрээр нэрлэсэн үр дүнгийн тайлбарууд (жишээ нь choleric). */
+  resultDescriptions?: Record<string, string>;
 }
 
 export interface TestSummary {
