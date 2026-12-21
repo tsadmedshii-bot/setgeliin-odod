@@ -8,7 +8,7 @@ import * as XLSX from 'xlsx';
 import * as cheerio from 'cheerio';
 import { parse as parseCsvSync } from 'csv-parse/sync';
 import { XMLParser } from 'fast-xml-parser';
-import type { ResultBand, TestInput, TestQuestion, TestScale } from '../../../shared/src/types';
+import type { ResultBand, TestInput, TestQuestion, TestScale, TestScoring } from '../../../shared/src/types';
 import {
   applyDefaultScores,
   extractOptionScore,
@@ -68,6 +68,7 @@ function buildTestInput(
   fileName: string,
   description = '',
   category = 'Ерөнхий',
+  scoringExtras: Pick<TestScoring, 'resultKind' | 'resultDescriptions'> = {},
 ): TestInput {
   if (questions.length === 0) throw new Error(NO_QUESTIONS_ERROR);
   questions.forEach((q, idx) => {
@@ -86,7 +87,7 @@ function buildTestInput(
     questions,
     scoring:
       scales.length > 0
-        ? { mode: 'scales', scales, bands: finalBands }
+        ? { mode: 'scales', scales, bands: finalBands, ...scoringExtras }
         : { mode: 'sum', bands: finalBands },
     sourceFileName: fileName,
   };
@@ -559,16 +560,27 @@ export async function parseJson(buffer: Buffer, fileName: string): Promise<TestI
   // scoring (хэрэв өгөгдсөн бол).
   let scales: TestScale[] = [];
   let bands: ResultBand[] = [];
+  const scoringExtras: Pick<TestScoring, 'resultKind' | 'resultDescriptions'> = {};
+  const numberList = (value: unknown): number[] =>
+    Array.isArray(value)
+      ? (value.filter((n) => typeof n === 'number' && Number.isInteger(n)) as number[])
+      : [];
   if (isRecord(data.scoring)) {
     const scoring = data.scoring as Record<string, unknown>;
     if (Array.isArray(scoring.scales)) {
       scales = (scoring.scales as unknown[])
         .filter(isRecord)
         .map((s) => ({
-          name: typeof s.name === 'string' ? s.name : '',
-          yesItems: Array.isArray(s.yesItems) ? (s.yesItems as unknown[]).filter((n) => typeof n === 'number') as number[] : [],
-          noItems: Array.isArray(s.noItems) ? (s.noItems as unknown[]).filter((n) => typeof n === 'number') as number[] : [],
+          ...(typeof s.id === 'string' && s.id.trim() ? { id: s.id.trim() } : {}),
+          name: typeof s.name === 'string' ? s.name.trim() : '',
+          yesItems: numberList(s.yesItems),
+          noItems: numberList(s.noItems),
           coefficient: typeof s.coefficient === 'number' ? s.coefficient : 1,
+          ...(typeof s.base === 'number' ? { base: s.base } : {}),
+          ...(Array.isArray(s.plusItems) ? { plusItems: numberList(s.plusItems) } : {}),
+          ...(Array.isArray(s.minusItems) ? { minusItems: numberList(s.minusItems) } : {}),
+          ...(typeof s.maxScore === 'number' ? { maxScore: s.maxScore } : {}),
+          ...(typeof s.description === 'string' ? { description: s.description } : {}),
         }))
         .filter((s) => s.name.length > 0);
     }
@@ -583,7 +595,38 @@ export async function parseJson(buffer: Buffer, fileName: string): Promise<TestI
         }))
         .filter((b) => b.title.length > 0);
     }
+    if (
+      scoring.resultKind === 'bands' ||
+      scoring.resultKind === 'dominant_percent' ||
+      scoring.resultKind === 'profile' ||
+      scoring.resultKind === 'eysenck'
+    ) {
+      scoringExtras.resultKind = scoring.resultKind;
+    }
+    if (isRecord(scoring.resultDescriptions)) {
+      scoringExtras.resultDescriptions = Object.fromEntries(
+        Object.entries(scoring.resultDescriptions).filter(
+          (entry): entry is [string, string] => typeof entry[1] === 'string',
+        ),
+      );
+    }
   }
 
-  return buildTestInput(title, questions, scales, bands, fileName, description, category);
+  // Түлхүүрийн асуултын дугаарууд бодит асуултын хүрээнд байгаа эсэхийг шалгана.
+  for (const scale of scales) {
+    const refs = [
+      ...scale.yesItems,
+      ...scale.noItems,
+      ...(scale.plusItems ?? []),
+      ...(scale.minusItems ?? []),
+    ];
+    const invalid = refs.find((n) => n < 1 || n > questions.length);
+    if (invalid !== undefined) {
+      throw new Error(
+        `«${scale.name}» хэмжүүрийн түлхүүрт буруу асуултын дугаар байна: ${invalid} (нийт асуулт: ${questions.length})`,
+      );
+    }
+  }
+
+  return buildTestInput(title, questions, scales, bands, fileName, description, category, scoringExtras);
 }
